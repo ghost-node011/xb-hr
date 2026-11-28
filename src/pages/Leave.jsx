@@ -12,6 +12,7 @@ import {
   formatDays,
 } from "../data/leave";
 import { isOnProbation } from "../data/wfh";
+import { leaveWorkingDays, weeklyOffDaysFor } from "../data/calendar";
 import { daysBetweenInclusive, formatMonthDay, todayISO } from "../lib/date";
 import { Card } from "../components/Card";
 import { Badge } from "../components/Badge";
@@ -259,6 +260,8 @@ function ApprovalsTab({ currentUser, data }) {
 }
 
 function ApplyLeaveModal({ open, onClose, employeeId, onSubmit, exempt }) {
+  const data = useHRData();
+  const employee = data.getEmployee(employeeId);
   const [type, setType] = useState(LEAVE_TYPES[0].id);
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(todayISO());
@@ -267,7 +270,9 @@ function ApplyLeaveModal({ open, onClose, employeeId, onSubmit, exempt }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const days = startDate && endDate && endDate >= startDate ? daysBetweenInclusive(startDate, endDate) : 0;
+  const calendarDays = startDate && endDate && endDate >= startDate ? daysBetweenInclusive(startDate, endDate) : 0;
+  // What it actually costs: weekly offs and public holidays in the range are free.
+  const days = leaveWorkingDays(startDate, endDate, weeklyOffDaysFor(employee, data.settings), data.holidays);
   // Notice, measured from today to the first day off (none at Xpand Bharat today).
   const notice = requiredNoticeDays(type, days);
   const shortNotice = !exempt && days > 0 && daysBetweenInclusive(todayISO(), startDate) - 1 < notice;
@@ -312,7 +317,13 @@ function ApplyLeaveModal({ open, onClose, employeeId, onSubmit, exempt }) {
             <Input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} />
           </Field>
         </div>
-        <p className="text-xs text-muted-foreground">{days > 0 ? `${days} day${days > 1 ? "s" : ""}` : "Pick valid dates"}</p>
+        <p className="text-xs text-muted-foreground">
+          {calendarDays === 0
+            ? "Pick valid dates"
+            : days === 0
+            ? "Those dates are all weekly offs or holidays — no leave needed."
+            : `${days} leave day${days > 1 ? "s" : ""}${days < calendarDays ? ` (weekly offs and holidays in between aren't counted)` : ""}`}
+        </p>
         {shortNotice && (
           <label className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
             <input

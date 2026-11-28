@@ -30,7 +30,11 @@ export function tomorrowISO() {
 }
 
 export function formatDate(isoOrDate, opts = { month: "short", day: "numeric", year: "numeric" }) {
-  const date = typeof isoOrDate === "string" ? new Date(isoOrDate + "T00:00:00") : isoOrDate;
+  // A plain "YYYY-MM-DD" is a local calendar day; a full timestamp parses as-is.
+  const date =
+    typeof isoOrDate === "string"
+      ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(isoOrDate) ? isoOrDate + "T00:00:00" : isoOrDate)
+      : isoOrDate;
   return date.toLocaleDateString("en-IN", opts);
 }
 

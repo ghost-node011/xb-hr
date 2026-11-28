@@ -124,3 +124,13 @@ export function HandbookViewer({ file, jumpToPage, onReachedEnd, className }) {
     </div>
   );
 }
+
+/** Page count of a PDF, read before upload so the viewer can show progress. */
+export async function countPdfPages(arrayBuffer) {
+  const task = pdfjs.getDocument({ data: arrayBuffer });
+  try {
+    return (await task.promise).numPages;
+  } finally {
+    await task.destroy();
+  }
+}

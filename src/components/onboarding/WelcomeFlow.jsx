@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import { PartyPopper, Users, ShieldCheck, ChevronRight, Check } from "lucide-react";
 import { useHRData } from "../../context/HRDataContext";
-import { HANDBOOK, HANDBOOK_SECTIONS, ACKNOWLEDGEMENT_TEXT, handbookUrl } from "../../data/policies";
+import { HANDBOOK_SECTIONS, acknowledgementText } from "../../data/policies";
+import { useHandbookUrl } from "../../lib/handbook";
 import { WELCOME_MEET_TEAM_TITLE, WELCOME_POLICIES_TITLE } from "../../data/onboarding";
 // PDF.js is ~1.3MB of worker plus renderer and is only needed on this one
 // onboarding step, so it loads on demand rather than in the main bundle.
@@ -170,7 +171,14 @@ function TeamGroup({ label, people }) {
 }
 
 function PoliciesStep({ onNext }) {
-  return HANDBOOK ? <HandbookPoliciesStep onNext={onNext} /> : <SharedPoliciesStep onNext={onNext} />;
+  // HR uploads the handbook from the portal; until they do, new joiners
+  // acknowledge the policies HR shares with them directly.
+  const { settings } = useHRData();
+  return settings.handbook ? (
+    <HandbookPoliciesStep handbook={settings.handbook} onNext={onNext} />
+  ) : (
+    <SharedPoliciesStep onNext={onNext} />
+  );
 }
 
 /** No handbook in the portal yet: acknowledge the policies HR shares directly. */
@@ -194,7 +202,7 @@ function SharedPoliciesStep({ onNext }) {
             onChange={(e) => setAgreed(e.target.checked)}
             className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
           />
-          {ACKNOWLEDGEMENT_TEXT}
+          {acknowledgementText(null)}
         </label>
         <div className="mt-4 flex justify-end">
           <Button onClick={onNext} disabled={!agreed}>
@@ -206,7 +214,8 @@ function SharedPoliciesStep({ onNext }) {
   );
 }
 
-function HandbookPoliciesStep({ onNext }) {
+function HandbookPoliciesStep({ handbook: HANDBOOK, onNext }) {
+  const { url, error: loadError } = useHandbookUrl(HANDBOOK);
   // The handbook is the document people actually sign, so it's shown as
   // the PDF itself rather than re-typed into the app. Acknowledgement
   // unlocks only once the reader has scrolled to the final page — see
@@ -227,7 +236,8 @@ function HandbookPoliciesStep({ onNext }) {
         </p>
       </div>
 
-      <div className="mt-6 grid flex-1 gap-4 md:grid-cols-[210px_1fr]">
+      <div className={cn("mt-6 grid flex-1 gap-4", HANDBOOK_SECTIONS.length > 0 && "md:grid-cols-[210px_1fr]")}>
+        {HANDBOOK_SECTIONS.length > 0 && (
         <div className="flex max-h-[30rem] flex-col gap-1 overflow-y-auto pr-1">
           <p className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Jump to section
@@ -243,14 +253,16 @@ function HandbookPoliciesStep({ onNext }) {
             </button>
           ))}
         </div>
+        )}
 
         <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-4">
           <div className="flex items-center justify-between gap-3 pb-3">
             <p className="truncate text-xs text-muted-foreground">
-              {HANDBOOK.version} · {HANDBOOK.pageCount} pages
+              {[HANDBOOK.version, HANDBOOK.pageCount && `${HANDBOOK.pageCount} pages`].filter(Boolean).join(" · ")}
             </p>
             <a
-              href={handbookUrl()}
+              href={url ?? undefined}
+              download={HANDBOOK.fileName}
               target="_blank"
               rel="noreferrer"
               className="shrink-0 text-xs font-medium text-primary hover:underline"
@@ -266,12 +278,13 @@ function HandbookPoliciesStep({ onNext }) {
               </div>
             }
           >
-            <HandbookViewer
-              file={HANDBOOK.file}
+            {loadError && <p className="text-sm text-danger">{loadError}</p>}
+            {url && <HandbookViewer
+              file={url}
               jumpToPage={jumpToPage}
               onReachedEnd={onReachedEnd}
               className="h-[26rem] overflow-y-auto rounded-lg border border-border bg-muted"
-            />
+            />}
           </Suspense>
 
           <label
@@ -287,7 +300,7 @@ function HandbookPoliciesStep({ onNext }) {
               onChange={(e) => setAgreed(e.target.checked)}
               className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
             />
-            {ACKNOWLEDGEMENT_TEXT}
+            {acknowledgementText(HANDBOOK)}
           </label>
 
           <div className="mt-4 flex items-center justify-between gap-3">
@@ -297,7 +310,7 @@ function HandbookPoliciesStep({ onNext }) {
                   <Check className="h-3.5 w-3.5" /> You've reached the end of the handbook.
                 </span>
               ) : (
-                `Scroll to page ${HANDBOOK.pageCount} to enable acknowledgement.`
+                `Scroll to the last page${HANDBOOK.pageCount ? ` (${HANDBOOK.pageCount})` : ""} to enable acknowledgement.`
               )}
             </p>
             <Button onClick={onNext} disabled={!agreed}>

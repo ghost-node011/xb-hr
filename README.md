@@ -56,9 +56,12 @@ forced change-password prompt on first login.
   role to match.
 - The logo ships twice (`public/logo-*.png` and `logo-*-dark.png`);
   `BrandLogo` renders both and `index.css` shows the one for the theme.
-- There's no employee handbook PDF yet, so the welcome flow asks new hires
-  to acknowledge the policies HR shares with them. Add one by putting the
-  PDF in `public/` and filling in `HANDBOOK` in `src/data/policies.js`.
+- HR runs the company from the portal: the Handbook page (upload/replace
+  the PDF — until one exists, new hires acknowledge the policies HR shares
+  with them), Holidays (the company calendar), Settings (leave accrual,
+  probation, office hours, weekly offs per department, the new-hire
+  checklist), Attendance (edit anyone's day), and each profile's HR actions
+  (edit details, reset password, adjust leave balances).
 - New hires get a guided welcome flow (`src/components/onboarding/`) that
   walks them through meeting the team and acknowledging company policies
   before the rest of the app opens up.

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Clock, PartyPopper, Plus, Mail, CheckCheck } from "lucide-react";
+import { CheckCircle2, Circle, Clock, PartyPopper, Plus, Mail, CheckCheck, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useHRData } from "../context/HRDataContext";
 import { DEPARTMENTS } from "../data/departments";
@@ -135,7 +135,9 @@ export default function Onboarding() {
                   getEmployee={data.getEmployee}
                   onToggle={(taskId, status) => data.updateOnboardingTask(id, taskId, status)}
                   onNote={data.updateOnboardingNote}
+                  onDelete={canAddHire ? data.deleteOnboardingTask : null}
                 />
+                {canAddHire && <AddTaskRow onAdd={(input) => data.addOnboardingTask({ ...input, newHireId: id })} />}
               </Card>
             );
           })}
@@ -302,6 +304,60 @@ function AddNewHireModal({ open, onClose, employees, onSubmit }) {
 const OWNER_LABEL = { self: "You", hr: "HR", it: "IT (HR)", manager: "Manager" };
 
 /** Mirrors the server: who may update a task, by its owner. */
+const TASK_OWNERS = [
+  { id: "hr", name: "HR" },
+  { id: "it", name: "HR / IT" },
+  { id: "manager", name: "Manager" },
+  { id: "self", name: "New hire" },
+];
+
+/** HR/admin add a one-off task to this hire's checklist. */
+function AddTaskRow({ onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState("Documentation");
+  const [title, setTitle] = useState("");
+  const [owner, setOwner] = useState("hr");
+  const [error, setError] = useState(null);
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+        <Plus className="h-3.5 w-3.5" /> Add a task for this person
+      </button>
+    );
+  }
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        try {
+          await onAdd({ category: category.trim(), title: title.trim(), owner });
+          setTitle("");
+          setOpen(false);
+        } catch (err) {
+          setError(err.message);
+        }
+      }}
+      className="mt-4 grid gap-2 border-t border-border pt-4 sm:grid-cols-[9rem_1fr_8rem_auto]"
+    >
+      <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category" aria-label="Category" />
+      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Collect signed NDA" aria-label="Task" />
+      <Select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
+        {TASK_OWNERS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </Select>
+      <Button type="submit" disabled={!title.trim() || !category.trim()}>
+        Add
+      </Button>
+      {error && <p className="text-sm text-danger sm:col-span-4">{error}</p>}
+    </form>
+  );
+}
+
 function canUpdateTask(task, hire, viewer) {
   if (["admin", "hr"].includes(viewer.role)) return true;
   if (task.owner === "self") return hire.id === viewer.id;
@@ -309,7 +365,7 @@ function canUpdateTask(task, hire, viewer) {
   return hire.id === viewer.id && Boolean(viewer.policyExempt);
 }
 
-function ChecklistByCategory({ plan, hire, viewer, getEmployee, onToggle, onNote }) {
+function ChecklistByCategory({ plan, hire, viewer, getEmployee, onToggle, onNote, onDelete }) {
   const done = plan.filter((t) => t.status === "Done").length;
   const pct = Math.round((done / plan.length) * 100);
   const [error, setError] = useState(null);
@@ -334,7 +390,8 @@ function ChecklistByCategory({ plan, hire, viewer, getEmployee, onToggle, onNote
       {error && <p className="mb-3 text-sm text-danger">{error}</p>}
 
       <div className="space-y-5">
-        {CATEGORIES.map((category) => {
+        {/* The usual order first, then any categories HR has added. */}
+        {[...CATEGORIES, ...new Set(plan.map((t) => t.category).filter((c) => !CATEGORIES.includes(c)))].map((category) => {
           const tasks = plan.filter((t) => t.category === category);
           if (tasks.length === 0) return null;
           return (
@@ -350,6 +407,11 @@ function ChecklistByCategory({ plan, hire, viewer, getEmployee, onToggle, onNote
                     updatedBy={task.updatedBy ? getEmployee(task.updatedBy) : null}
                     onClick={guard(() => onToggle(task.id, NEXT_STATUS[task.status]))}
                     onNote={guard((note) => onNote(task.id, note))}
+                    onDelete={
+                      onDelete && task.category !== "Welcome"
+                        ? guard(() => confirm(`Remove "${task.title}" from ${hire.name}'s checklist?`) && onDelete(task.id))
+                        : null
+                    }
                   />
                 ))}
               </div>
@@ -361,7 +423,7 @@ function ChecklistByCategory({ plan, hire, viewer, getEmployee, onToggle, onNote
   );
 }
 
-function TaskRow({ task, ownerLabel, allowed, updatedBy, onClick, onNote }) {
+function TaskRow({ task, ownerLabel, allowed, updatedBy, onClick, onNote, onDelete }) {
   const Icon = task.status === "Done" ? CheckCircle2 : task.status === "In Progress" ? Clock : Circle;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(task.note ?? "");
@@ -389,6 +451,16 @@ function TaskRow({ task, ownerLabel, allowed, updatedBy, onClick, onNote }) {
         </button>
         <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{ownerLabel}</span>
         <Badge>{task.status}</Badge>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-danger-soft hover:text-danger"
+            aria-label={`Remove ${task.title}`}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       {(task.note || editing) && (
         <div className="ml-7 mt-1">

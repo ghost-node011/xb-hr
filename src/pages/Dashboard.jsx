@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Users, CalendarDays, Award, ClipboardList, ThumbsUp, Pin, BookOpen, Download } from "lucide-react";
+import { Users, CalendarDays, Award, ClipboardList, ThumbsUp, Pin, BookOpen, Download, Palmtree, ChevronRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useHRData } from "../context/HRDataContext";
 import { CORE_VALUES } from "../data/kudos";
@@ -129,6 +129,9 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-6">
+          <OffThisWeek data={data} />
+          <UpcomingHolidays holidays={data.holidays} />
+
           <Card
             title="Recognition feed"
             action={
@@ -161,6 +164,86 @@ export default function Dashboard() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Monday–Sunday of the week containing `iso`. */
+function weekBounds(iso) {
+  const d = new Date(iso + "T00:00:00Z");
+  const monday = new Date(d);
+  monday.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  return [monday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
+}
+
+const shortDay = (iso) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Approved leave overlapping this week, so people can plan around who's out. */
+function OffThisWeek({ data }) {
+  const [from, to] = weekBounds(todayISO());
+  const off = data.leaveRequests
+    .filter((r) => r.status === "Approved" && r.startDate <= to && r.endDate >= from)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  return (
+    <Card title="Off this week">
+      {off.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Everyone's in this week.</p>
+      ) : (
+        <div className="space-y-3">
+          {off.map((r) => {
+            const person = data.getEmployee(r.employeeId);
+            if (!person) return null;
+            return (
+              <Link key={r.id} to={`/directory/${person.id}`} className="flex items-center gap-3">
+                <Avatar employee={person} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{person.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {r.startDate === r.endDate ? shortDay(r.startDate) : `${shortDay(r.startDate)} – ${shortDay(r.endDate)}`}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function UpcomingHolidays({ holidays }) {
+  const upcoming = holidays.filter((h) => h.date >= todayISO()).slice(0, 3);
+  return (
+    <Card
+      title="Upcoming holidays"
+      action={
+        <Link to="/holidays" className="flex items-center gap-0.5 text-xs font-medium text-primary hover:underline">
+          Calendar <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      }
+    >
+      {upcoming.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing on the calendar yet.</p>
+      ) : (
+        <div className="space-y-3">
+          {upcoming.map((h) => (
+            <div key={h.id} className="flex items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                <Palmtree className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{h.name}</p>
+                <p className="text-xs text-muted-foreground">{shortDay(h.date)}</p>
+              </div>
+              {h.optional && <span className="shrink-0 rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success">Optional</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

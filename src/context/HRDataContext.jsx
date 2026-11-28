@@ -32,6 +32,7 @@ const EMPTY_STATE = {
   onboardingPlans: {},
   kudos: [],
   announcements: [],
+  holidays: [],
 };
 
 export function HRDataProvider({ children }) {
@@ -44,7 +45,7 @@ export function HRDataProvider({ children }) {
     setStatus("loading");
     setError(null);
     try {
-      const [settings, employees, leaveRequests, wfhRequests, attendanceRecords, onboardingTasks, kudos, announcements] =
+      const [settings, employees, leaveRequests, wfhRequests, attendanceRecords, onboardingTasks, kudos, announcements, holidays] =
         await Promise.all([
           api.getSettings(),
           api.getEmployees(),
@@ -54,6 +55,7 @@ export function HRDataProvider({ children }) {
           api.getOnboardingTasks(),
           api.getKudos(),
           api.getAnnouncements(),
+          api.getHolidays(),
         ]);
       setState({
         settings,
@@ -65,6 +67,7 @@ export function HRDataProvider({ children }) {
         onboardingPlans: groupOnboardingTasks(onboardingTasks),
         kudos,
         announcements,
+        holidays,
       });
       setStatus("ready");
     } catch (err) {
@@ -173,6 +176,7 @@ export function HRDataProvider({ children }) {
     const settings = await api.resetSettings();
     const employees = await api.getEmployees();
     setState((s) => ({ ...s, settings, employees, leaveBalances: deriveLeaveBalances(employees) }));
+    return settings;
   }
 
   async function setWorkReporters(employeeId, workReporterIds) {
@@ -216,6 +220,85 @@ export function HRDataProvider({ children }) {
     }));
     // Finishing your own onboarding changes what the app shows you.
     if (employeeId === currentUser?.id) await refreshCurrentUser();
+  }
+
+  // --- HR tools ---------------------------------------------------------------
+
+  async function refreshEmployees() {
+    const employees = await api.getEmployees();
+    setState((s) => ({ ...s, employees, leaveBalances: deriveLeaveBalances(employees) }));
+    return employees;
+  }
+
+  async function updateEmployee(employeeId, input) {
+    await api.updateEmployee(employeeId, input);
+    await refreshEmployees();
+    if (employeeId === currentUser?.id) await refreshCurrentUser();
+  }
+
+  /** Returns `{ email, tempPassword }` for HR to pass on. */
+  function resetPassword(employeeId) {
+    return api.resetPassword(employeeId);
+  }
+
+  async function addLeaveAdjustment(employeeId, input) {
+    await api.addLeaveAdjustment(employeeId, input);
+    await refreshEmployees();
+  }
+
+  async function removeLeaveAdjustment(employeeId, adjustmentId) {
+    await api.removeLeaveAdjustment(employeeId, adjustmentId);
+    await refreshEmployees();
+  }
+
+  async function setAttendance(employeeId, date, input) {
+    await api.setAttendance(employeeId, date, input);
+    const attendanceRecords = await api.getAttendance();
+    setState((s) => ({ ...s, attendanceRecords }));
+  }
+
+  async function deleteAttendance(employeeId, date) {
+    await api.deleteAttendance(employeeId, date);
+    const attendanceRecords = await api.getAttendance();
+    setState((s) => ({ ...s, attendanceRecords }));
+  }
+
+  async function refreshHolidays() {
+    const holidays = await api.getHolidays();
+    setState((s) => ({ ...s, holidays }));
+  }
+
+  async function addHoliday(input) {
+    await api.addHoliday(input);
+    await refreshHolidays();
+  }
+
+  async function updateHoliday(id, input) {
+    await api.updateHoliday(id, input);
+    await refreshHolidays();
+  }
+
+  async function deleteHoliday(id) {
+    await api.deleteHoliday(id);
+    await refreshHolidays();
+  }
+
+  async function addOnboardingTask(input) {
+    await api.addOnboardingTask(input);
+    const onboardingTasks = await api.getOnboardingTasks();
+    setState((s) => ({ ...s, onboardingPlans: groupOnboardingTasks(onboardingTasks) }));
+  }
+
+  async function deleteOnboardingTask(id) {
+    await api.deleteOnboardingTask(id);
+    const onboardingTasks = await api.getOnboardingTasks();
+    setState((s) => ({ ...s, onboardingPlans: groupOnboardingTasks(onboardingTasks) }));
+  }
+
+  /** Re-reads settings, e.g. after the handbook changes. */
+  async function refreshSettings() {
+    const settings = await api.getSettings();
+    setState((s) => ({ ...s, settings }));
   }
 
   async function addKudos(input) {
@@ -295,6 +378,18 @@ export function HRDataProvider({ children }) {
         addKudos,
         toggleLike,
         addAnnouncement,
+        updateEmployee,
+        resetPassword,
+        addLeaveAdjustment,
+        removeLeaveAdjustment,
+        setAttendance,
+        deleteAttendance,
+        addHoliday,
+        updateHoliday,
+        deleteHoliday,
+        addOnboardingTask,
+        deleteOnboardingTask,
+        refreshSettings,
       }}
     >
       {children}

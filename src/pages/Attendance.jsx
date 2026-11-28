@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Home, Plus } from "lucide-react";
+import { Home, Pencil, Plus } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useHRData } from "../context/HRDataContext";
 import { todayISO, formatDate, formatMonthDay, tomorrowISO } from "../lib/date";
@@ -10,7 +10,7 @@ import { Badge } from "../components/Badge";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
-import { Field, Input, Textarea } from "../components/Input";
+import { Field, Input, Select, Textarea } from "../components/Input";
 import { AttendanceWidget } from "../components/AttendanceWidget";
 import { cn } from "../lib/cn";
 
@@ -40,6 +40,9 @@ export default function Attendance() {
   const [teamView, setTeamView] = useState("day");
   const canApproveWfh = ["manager", "hr", "admin"].includes(currentUser.role) && (reports.length > 0 || isOrgWideApprover);
   const [teamDate, setTeamDate] = useState(today);
+  // HR/admin can enter or correct anyone's day.
+  const canEditAttendance = isOrgWideApprover;
+  const [editingDay, setEditingDay] = useState(null); // { employee, date, record }
 
   const myWfhRequests = data.wfhRequests
     .filter((r) => r.employeeId === currentUser.id)
@@ -216,6 +219,17 @@ export default function Attendance() {
                     <span className={cn("text-xs", record.emergency ? "text-muted-foreground" : "text-danger")}>{punctualityLabel(record)}</span>
                   )}
                   <Badge>{record?.status ?? "No record"}</Badge>
+                  {canEditAttendance && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingDay({ employee, date: teamDate, record })}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+                      aria-label={`Edit ${employee.name}'s attendance`}
+                      title={record?.editedBy ? `Edited by HR${record.editNote ? `: ${record.editNote}` : ""}` : "Edit attendance"}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -257,6 +271,21 @@ export default function Attendance() {
         </Card>
       )}
 
+      {editingDay && (
+        <EditAttendanceModal
+          {...editingDay}
+          onClose={() => setEditingDay(null)}
+          onSave={async (input) => {
+            await data.setAttendance(editingDay.employee.id, editingDay.date, input);
+            setEditingDay(null);
+          }}
+          onDelete={async () => {
+            await data.deleteAttendance(editingDay.employee.id, editingDay.date);
+            setEditingDay(null);
+          }}
+        />
+      )}
+
       <EmergencyModal
         open={emergencyOpen}
         onClose={() => setEmergencyOpen(false)}
@@ -275,6 +304,79 @@ export default function Attendance() {
         onSubmit={data.applyWfh}
       />
     </div>
+  );
+}
+
+const toHHMM = (minutes) =>
+  minutes == null ? "" : `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** HR/admin enter or correct one person's day; times are 24-hour HH:MM. */
+function EditAttendanceModal({ employee, date, record, onClose, onSave, onDelete }) {
+  const [status, setStatus] = useState(record?.status ?? "Present");
+  const [checkIn, setCheckIn] = useState(toHHMM(record?.checkInMinutes) || "10:00");
+  const [checkOut, setCheckOut] = useState(toHHMM(record?.checkOutMinutes));
+  const [note, setNote] = useState(record?.editNote ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const working = ["Present", "WFH", "Half Day"].includes(status);
+
+  async function run(action) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`${employee.name} · ${formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}`}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => onSave({ status, checkIn: working ? checkIn : null, checkOut: working ? checkOut : null, note }));
+        }}
+        className="space-y-4"
+      >
+        <Field label="Status" required>
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            {["Present", "WFH", "Half Day", "Absent", "Leave"].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </Select>
+        </Field>
+        {working && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Check-in">
+              <Input type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
+            </Field>
+            <Field label="Check-out">
+              <Input type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
+            </Field>
+          </div>
+        )}
+        <Field label="Note">
+          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Forgot to check in — confirmed with manager" />
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          Late and early flags and hours are worked out from the times, using the office hours in Settings. The record
+          shows it was edited by HR.
+        </p>
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <div className="flex gap-2">
+          {record && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => confirm("Delete this day's record?") && run(onDelete)}>
+              Delete record
+            </Button>
+          )}
+          <Button type="submit" disabled={busy} className="flex-1">
+            Save
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

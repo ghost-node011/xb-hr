@@ -14,7 +14,8 @@ export const DEFAULTS = {
   checkInByMinutes: 10 * 60,
   checkOutFromMinutes: 19 * 60,
   checkInOpensMinutesBefore: 45,
-  weeklyOffDays: [0, 6],
+  weeklyOffDays: [0],
+  weeklyOffDaysByDepartment: { hr: [0, 6] },
   enforceLateCheckIn: false,
   emergencyExceptionsPerMonth: 2,
 };
@@ -82,7 +83,13 @@ export function describeSettings(s) {
       ? "Can be availed"
       : "Accrues, but availed after confirmation",
     opensAt: time(s.checkInByMinutes - (s.checkInOpensMinutesBefore ?? 45)),
-    weeklyOff: weekdays(s.weeklyOffDays ?? [0, 6]),
+    weeklyOff: (() => {
+      const base = weekdays(s.weeklyOffDays ?? [0]);
+      const extra = Object.entries(s.weeklyOffDaysByDepartment ?? {})
+        .map(([dept, list]) => `${dept === "hr" ? "HR" : dept}: ${weekdays(list)}`)
+        .join("; ");
+      return extra ? `${base} (${extra})` : base;
+    })(),
     wfh: "With your manager's approval — there's no fixed number of days",
   };
 }

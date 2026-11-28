@@ -23,6 +23,8 @@ import Issues from "./pages/Issues";
 import IssuePage from "./pages/IssuePage";
 import Projects from "./pages/Projects";
 import SprintReport from "./pages/SprintReport";
+import Holidays from "./pages/Holidays";
+import Handbook from "./pages/Handbook";
 
 export default function App() {
   return (
@@ -51,6 +53,8 @@ export default function App() {
               <Route path="/recognition" element={<Recognition />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/org-chart" element={<OrgChart />} />
+              <Route path="/holidays" element={<Holidays />} />
+              <Route path="/handbook" element={<Handbook />} />
               <Route element={<RequireRole roles={["admin", "hr"]} />}>
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/settings" element={<Settings />} />

@@ -28,6 +28,8 @@ async function request(path, options = {}) {
 const clean = (query) => Object.fromEntries(Object.entries(query).filter(([, v]) => v !== "" && v != null));
 
 const post = (path, body) => request(path, { method: "POST", body: JSON.stringify(body) });
+const put = (path, body) => request(path, { method: "PUT", body: JSON.stringify(body) });
+const del = (path) => request(path, { method: "DELETE" });
 const patch = (path, body) => request(path, { method: "PATCH", body: JSON.stringify(body) });
 
 export const api = {
@@ -42,6 +44,10 @@ export const api = {
   setPolicyExempt: (employeeId, policyExempt) => patch(`/employees/${employeeId}/policy-exempt`, { policyExempt }),
   setProjectManager: (employeeId, canManageProjects) =>
     patch(`/employees/${employeeId}/project-manager`, { canManageProjects }),
+  updateEmployee: (employeeId, input) => patch(`/employees/${employeeId}`, input),
+  resetPassword: (employeeId) => post(`/employees/${employeeId}/reset-password`, {}),
+  addLeaveAdjustment: (employeeId, input) => post(`/employees/${employeeId}/leave-adjustments`, input),
+  removeLeaveAdjustment: (employeeId, adjustmentId) => del(`/employees/${employeeId}/leave-adjustments/${adjustmentId}`),
   completeOnboarding: (employeeId) => patch(`/employees/${employeeId}/complete-onboarding`, {}),
   setProbation: (employeeId, employmentStatus, probationEndDate) =>
     patch(`/employees/${employeeId}/probation`, { employmentStatus, probationEndDate }),
@@ -58,6 +64,36 @@ export const api = {
   checkIn: (employeeId) => post("/attendance/check-in", { employeeId }),
   checkOut: (employeeId) => post("/attendance/check-out", { employeeId }),
   markWfh: (employeeId) => post("/attendance/wfh", { employeeId }),
+  setAttendance: (employeeId, date, input) => put(`/attendance/${employeeId}/${date}`, input),
+  deleteAttendance: (employeeId, date) => del(`/attendance/${employeeId}/${date}`),
+
+  getHolidays: () => request("/holidays"),
+  addHoliday: (input) => post("/holidays", input),
+  updateHoliday: (id, input) => patch(`/holidays/${id}`, input),
+  deleteHoliday: (id) => del(`/holidays/${id}`),
+
+  addOnboardingTask: (input) => post("/onboarding-tasks", input),
+  deleteOnboardingTask: (id) => del(`/onboarding-tasks/${id}`),
+
+  startHandbookUpload: (input) => post("/handbook/uploads", input),
+  completeHandbookUpload: (uploadId, details) => post(`/handbook/uploads/${uploadId}/complete`, details),
+  deleteHandbook: () => del("/handbook"),
+  // Raw bytes: one chunk of the file up, or one chunk of the live handbook down.
+  uploadHandbookChunk: async (uploadId, index, blob) => {
+    const res = await fetch(`${API_URL}/handbook/uploads/${uploadId}/${index}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}` },
+      body: blob,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Upload failed: ${res.status}`);
+  },
+  getHandbookChunk: async (index) => {
+    const res = await fetch(`${API_URL}/handbook/chunks/${index}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}` },
+    });
+    if (!res.ok) throw new Error(`Couldn't load the handbook (${res.status})`);
+    return res.arrayBuffer();
+  },
   claimEmergency: (employeeId, date, reason) => post("/attendance/emergency", { employeeId, date, reason }),
 
   getOnboardingTasks: () => request("/onboarding-tasks"),

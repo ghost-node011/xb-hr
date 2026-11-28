@@ -3,7 +3,6 @@ import { ArrowLeft, Mail, Phone, MapPin, Briefcase, CalendarPlus, Award } from "
 import { useAuth } from "../context/AuthContext";
 import { useHRData } from "../context/HRDataContext";
 import { DEPARTMENTS } from "../data/departments";
-import { LEAVE_TYPES, formatDays } from "../data/leave";
 import { computeOnboardingProgress } from "../data/onboarding";
 import { formatDate } from "../lib/date";
 import { Avatar } from "../components/Avatar";
@@ -11,6 +10,8 @@ import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
 import { ProbationCard } from "../components/ProbationCard";
 import { WorkReportersCard } from "../components/work/WorkReportersCard";
+import { EmployeeAdminCard } from "../components/hr/EmployeeAdminCard";
+import { LeaveAdjustCard } from "../components/hr/LeaveAdjustCard";
 
 function tenure(dateOfJoining) {
   const months = Math.max(
@@ -40,7 +41,6 @@ export default function EmployeeProfile() {
     ["admin", "hr"].includes(currentUser.role) ||
     currentUser.id === employee.managerId;
 
-  const balances = data.leaveBalances[employee.id];
   const recentAttendance = data.attendanceRecords
     .filter((r) => r.employeeId === employee.id)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -79,12 +79,16 @@ export default function EmployeeProfile() {
             <span className="flex items-center gap-1.5">
               <Mail className="h-3.5 w-3.5" /> {employee.email}
             </span>
-            <span className="flex items-center gap-1.5">
-              <Phone className="h-3.5 w-3.5" /> {employee.phone}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5" /> {employee.location}
-            </span>
+            {employee.phone && (
+              <span className="flex items-center gap-1.5">
+                <Phone className="h-3.5 w-3.5" /> {employee.phone}
+              </span>
+            )}
+            {employee.location && (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5" /> {employee.location}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -151,6 +155,8 @@ export default function EmployeeProfile() {
         </div>
 
         <div className="space-y-6">
+          <EmployeeAdminCard employee={employee} />
+
           {canViewSensitive && (
             <ProbationCard employee={employee} canManage={["admin", "hr"].includes(currentUser.role)} />
           )}
@@ -161,32 +167,7 @@ export default function EmployeeProfile() {
             isAdmin={currentUser.role === "admin"}
           />
 
-          {canViewSensitive && (
-            <Card title="Leave balance">
-              <div className="space-y-3">
-                {LEAVE_TYPES.map((t) => {
-                  const b = balances[t.id];
-                  const left = b.quota - b.used;
-                  return (
-                    <div key={t.id}>
-                      <div className="flex items-center justify-between text-sm">
-                        <span>{t.name}</span>
-                        <span className="text-muted-foreground">
-                          {formatDays(left)} / {formatDays(b.quota)} left
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: b.quota > 0 ? `${(b.used / b.quota) * 100}%` : "0%", backgroundColor: t.color }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          )}
+          {canViewSensitive && <LeaveAdjustCard employee={employee} />}
 
           {canViewSensitive && onboardingPlan && (
             <Card title="Onboarding progress">

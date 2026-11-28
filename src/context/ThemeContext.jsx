@@ -1,23 +1,25 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-const STORAGE_KEY = "xpand-hr.theme";
+// Light by default for everyone, whatever the device's setting; dark only
+// when someone picks it with the toggle. (".v2": the first version saved the
+// device setting automatically, so those stored values are ignored.)
+const STORAGE_KEY = "xpand-hr.theme.v2";
 
 const ThemeContext = createContext(null);
 
-function getSystemTheme() {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => localStorage.getItem(STORAGE_KEY) ?? getSystemTheme());
+  const [theme, setTheme] = useState(() => (localStorage.getItem(STORAGE_KEY) === "dark" ? "dark" : "light"));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
   function toggleTheme() {
-    setTheme((current) => (current === "dark" ? "light" : "dark"));
+    setTheme((current) => {
+      const next = current === "dark" ? "light" : "dark";
+      localStorage.setItem(STORAGE_KEY, next);
+      return next;
+    });
   }
 
   return (

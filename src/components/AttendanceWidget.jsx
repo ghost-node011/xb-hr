@@ -14,12 +14,13 @@ function nowIST() {
     .toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .split(":")
     .map(Number);
-  const weekday = new Date(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00Z").getUTCDay();
-  return { minutes: h * 60 + m, weekday };
+  const date = d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const weekday = new Date(date + "T00:00:00Z").getUTCDay();
+  return { minutes: h * 60 + m, weekday, date };
 }
 
 export function AttendanceWidget({ record, onCheckIn, onCheckOut, onWFH }) {
-  const { settings } = useHRData();
+  const { settings, holidays } = useHRData();
   const { currentUser } = useAuth();
   const [now, setNow] = useState(nowIST);
   const [error, setError] = useState(null);
@@ -33,10 +34,13 @@ export function AttendanceWidget({ record, onCheckIn, onCheckOut, onWFH }) {
   const opensAt = settings.checkInByMinutes - (settings.checkInOpensMinutesBefore ?? 45);
   // Test accounts aren't held to the window, mirroring the server.
   const exempt = Boolean(currentUser?.policyExempt);
-  const weeklyOff = !exempt && (settings.weeklyOffDays ?? [0, 6]).includes(now.weekday);
+  // A department can have its own weekly offs (HR is off on Saturdays too).
+  const offDays = settings.weeklyOffDaysByDepartment?.[currentUser?.department] ?? settings.weeklyOffDays ?? [0];
+  const weeklyOff = !exempt && offDays.includes(now.weekday);
+  const holiday = exempt ? null : holidays.find((h) => h.date === now.date && !h.optional);
   const tooEarly = !exempt && now.minutes < opensAt;
   const tooLate = !exempt && now.minutes >= settings.checkOutFromMinutes;
-  const closed = weeklyOff || tooEarly || tooLate;
+  const closed = weeklyOff || Boolean(holiday) || tooEarly || tooLate;
 
   async function run(action) {
     setError(null);
@@ -54,6 +58,8 @@ export function AttendanceWidget({ record, onCheckIn, onCheckOut, onWFH }) {
           <p className="text-sm text-muted-foreground">
             {weeklyOff
               ? "Today is a weekly holiday — no attendance to mark."
+              : holiday
+              ? `Today is a holiday (${holiday.name}) — no attendance to mark.`
               : tooLate
               ? `Check-in is closed — office hours ended at ${minutesToLabel(settings.checkOutFromMinutes)}.`
               : tooEarly

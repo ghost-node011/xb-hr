@@ -8,8 +8,8 @@
     <meta name="description" content="Xpand Bharat's internal HR portal — attendance, leave, onboarding, recognition, and more." />
     <script>
       (function () {
-        var stored = localStorage.getItem("xpand-hr.theme");
-        var theme = stored ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        // Light unless the person chose dark (see ThemeContext).
+        var theme = localStorage.getItem("xpand-hr.theme.v2") === "dark" ? "dark" : "light";
         document.documentElement.dataset.theme = theme;
       })();
     </script>

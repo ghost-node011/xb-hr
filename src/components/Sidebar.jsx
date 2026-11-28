@@ -20,6 +20,8 @@ import {
   ListTodo,
   ListFilter,
   FolderKanban,
+  Palmtree,
+  BookOpen,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { Avatar } from "./Avatar";
@@ -39,6 +41,7 @@ const NAV_ITEMS = [
   { to: "/performance", label: "Performance", icon: TrendingUp, roles: ["admin", "hr", "manager", "employee"] },
   { to: "/attendance", label: "Attendance", icon: CalendarClock, roles: ["admin", "hr", "manager", "employee"] },
   { to: "/leave", label: "Leave", icon: CalendarDays, roles: ["admin", "hr", "manager", "employee"] },
+  { to: "/holidays", label: "Holidays", icon: Palmtree, roles: ["admin", "hr", "manager", "employee"] },
   {
     to: "/onboarding",
     label: "Onboarding",
@@ -50,6 +53,7 @@ const NAV_ITEMS = [
   { to: "/recognition", label: "Recognition", icon: Award, roles: ["admin", "hr", "manager", "employee"] },
   { to: "/announcements", label: "Announcements", icon: Megaphone, roles: ["admin", "hr", "manager", "employee"] },
   { to: "/org-chart", label: "Org Chart", icon: Network, roles: ["admin", "hr", "manager", "employee"] },
+  { to: "/handbook", label: "Handbook", icon: BookOpen, roles: ["admin", "hr", "manager", "employee"] },
   { to: "/analytics", label: "Analytics", icon: BarChart3, roles: ["admin", "hr"] },
   { to: "/settings", label: "Settings", icon: SlidersHorizontal, roles: ["admin", "hr"] },
 ];
@@ -115,7 +119,7 @@ export function Sidebar({ open = false, onClose }) {
           <Avatar employee={currentUser} size="sm" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{currentUser.name}</p>
-            <p className="truncate text-xs capitalize text-muted-foreground">{currentUser.role}</p>
+            <p className="truncate text-xs capitalize text-muted-foreground">{currentUser.role === "hr" ? "HR" : currentUser.role}</p>
           </div>
           <button
             type="button"

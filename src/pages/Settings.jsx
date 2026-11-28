@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { RotateCcw, Save } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronRight, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useHRData } from "../context/HRDataContext";
 import { ACCRUED_LEAVE_TYPES, ALLOWANCE_LEAVE_TYPES } from "../data/leave";
 import { Card } from "../components/Card";
 import { Button } from "../components/Button";
 import { Field, Input, Select } from "../components/Input";
+import { DEPARTMENTS } from "../data/departments";
+import { WEEKDAY_NAMES, describeWeekdays } from "../data/calendar";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -69,8 +72,7 @@ export default function Settings() {
     setBusy(true);
     setError(null);
     try {
-      await data.resetSettings();
-      setDraft(structuredClone(data.settings));
+      setDraft(structuredClone(await data.resetSettings()));
       setSaved(true);
     } catch (err) {
       setError(err.message);
@@ -254,6 +256,176 @@ export default function Settings() {
           excuse that many days each month.
         </p>
       </Card>
+
+      <WeeklyOffsCard draft={draft} set={set} />
+
+      <OnboardingTemplateCard draft={draft} set={set} />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ShortcutCard
+          to="/holidays"
+          icon={CalendarDays}
+          title="Holiday calendar"
+          body={`${data.holidays.length} holiday${data.holidays.length === 1 ? "" : "s"} on the calendar. Public holidays close attendance and don't count as leave.`}
+        />
+        <ShortcutCard
+          to="/handbook"
+          icon={BookOpen}
+          title="Employee Handbook"
+          body={data.settings.handbook ? `${data.settings.handbook.title} is live.` : "No handbook uploaded yet — upload the PDF for everyone to read."}
+        />
+      </div>
     </div>
+  );
+}
+
+// Monday-first, the way people read a week.
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+
+function DayToggles({ value, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {WEEK.map((d) => {
+        const on = value.includes(d);
+        return (
+          <button
+            key={d}
+            type="button"
+            onClick={() => onChange(on ? value.filter((x) => x !== d) : [...value, d].sort())}
+            className={
+              on
+                ? "h-8 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground"
+                : "h-8 rounded-lg border border-border px-2.5 text-xs text-muted-foreground hover:border-foreground/30"
+            }
+            aria-pressed={on}
+          >
+            {WEEKDAY_NAMES[d].slice(0, 3)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The company's weekly off, plus departments that differ (HR is off on Saturdays too). */
+function WeeklyOffsCard({ draft, set }) {
+  const byDept = draft.weeklyOffDaysByDepartment ?? {};
+  const unused = DEPARTMENTS.filter((d) => !byDept[d.id]);
+  const setDept = (id, days) => set("weeklyOffDaysByDepartment", { ...byDept, [id]: days });
+  const removeDept = (id) => {
+    const { [id]: _removed, ...rest } = byDept;
+    set("weeklyOffDaysByDepartment", rest);
+  };
+
+  return (
+    <Card title="Weekly offs">
+      <Field label="Everyone">
+        <DayToggles value={draft.weeklyOffDays ?? []} onChange={(days) => set("weeklyOffDays", days)} />
+      </Field>
+      <p className="mt-2 text-xs text-muted-foreground">Off: {describeWeekdays(draft.weeklyOffDays ?? [])}. Check-in is closed on these days.</p>
+
+      <div className="mt-5 space-y-3 border-t border-border pt-4">
+        <p className="text-sm font-medium">Departments with a different week</p>
+        {Object.entries(byDept).map(([id, days]) => (
+          <div key={id} className="flex flex-wrap items-center gap-3">
+            <span className="w-36 text-sm">{DEPARTMENTS.find((d) => d.id === id)?.name ?? id}</span>
+            <DayToggles value={days} onChange={(next) => setDept(id, next)} />
+            <button
+              type="button"
+              onClick={() => removeDept(id)}
+              className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-danger-soft hover:text-danger"
+              aria-label="Remove"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+        {unused.length > 0 && (
+          <Select
+            value=""
+            onChange={(e) => e.target.value && setDept(e.target.value, [...(draft.weeklyOffDays ?? [])])}
+            className="sm:w-72"
+          >
+            <option value="">+ Add a department…</option>
+            {unused.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+const OWNERS = [
+  { id: "hr", name: "HR" },
+  { id: "it", name: "HR / IT" },
+  { id: "manager", name: "Manager" },
+  { id: "self", name: "New hire" },
+];
+
+/** The checklist each new hire starts with. Changing it doesn't touch existing checklists. */
+function OnboardingTemplateCard({ draft, set }) {
+  const tasks = draft.onboardingTemplate ?? [];
+  const update = (i, patch) => set("onboardingTemplate", tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+
+  return (
+    <Card
+      title="New-hire onboarding checklist"
+      action={
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => set("onboardingTemplate", [...tasks, { category: "Documentation", title: "", owner: "hr" }])}
+        >
+          <Plus className="h-3.5 w-3.5" /> Add task
+        </Button>
+      }
+    >
+      <p className="text-sm text-muted-foreground">
+        Every new hire starts with these tasks, plus meeting the team and acknowledging the policies in their welcome
+        flow. Changes apply to people added from now on.
+      </p>
+      <div className="mt-4 space-y-2">
+        {tasks.map((t, i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-[9rem_1fr_8rem_2rem]">
+            <Input value={t.category} onChange={(e) => update(i, { category: e.target.value })} placeholder="Category" aria-label="Category" />
+            <Input value={t.title} onChange={(e) => update(i, { title: e.target.value })} placeholder="Task" aria-label="Task" />
+            <Select value={t.owner} onChange={(e) => update(i, { owner: e.target.value })} aria-label="Owner">
+              {OWNERS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </Select>
+            <button
+              type="button"
+              onClick={() => set("onboardingTemplate", tasks.filter((_, j) => j !== i))}
+              className="grid h-10 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-danger-soft hover:text-danger"
+              aria-label="Remove task"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function ShortcutCard({ to, icon: Icon, title, body }) {
+  return (
+    <Link to={to} className="flex items-center gap-4 rounded-2xl border border-border bg-surface p-5 transition hover:border-primary/40">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-muted-foreground">{body}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }
